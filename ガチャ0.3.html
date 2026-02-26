@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>豪華演出ガチャ＆図鑑 Premium</title>
+    <style>
+        :root {
+            --ssr-color: #f1c40f;
+            --sr-color: #9b59b6;
+            --r-color: #3498db;
+        }
+
+        body { 
+            font-family: 'Helvetica Neue', Arial, sans-serif; 
+            background: #0f0c29; 
+            background: linear-gradient(to bottom, #24243e, #302b63, #0f0c29); 
+            color: white; text-align: center; margin: 0; padding: 20px; overflow-x: hidden; 
+        }
+        
+        /* ガチャカード */
+        .gacha-card { 
+            background: url('gacha_bg.jpg') no-repeat center center / cover; 
+            width: 320px; margin: 0 auto 30px; padding: 25px; border-radius: 30px; 
+            box-shadow: 0 0 30px rgba(241, 196, 15, 0.2); position: relative; overflow: hidden; 
+            min-height: 420px; display: flex; flex-direction: column; justify-content: flex-end;
+            border: 3px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        #char-display { position: absolute; top: 0; left: 0; width: 100%; height: 80%; display: flex; flex-direction: column; justify-content: center; align-items: center; pointer-events: none; }
+        #char-name { font-weight: bold; color: white; font-size: 1.8em; text-shadow: 0 0 10px rgba(255,255,255,0.8); letter-spacing: 2px; }
+
+        /* ボタンUI */
+        .btn-group { margin-top: 15px; background: rgba(0,0,0,0.5); padding: 15px; border-radius: 20px; backdrop-filter: blur(5px); }
+        button { border: none; padding: 14px 24px; color: white; font-weight: bold; border-radius: 50px; cursor: pointer; transition: 0.3s; margin: 5px; text-transform: uppercase; letter-spacing: 1px; }
+        .btn-single { background: linear-gradient(45deg, #4144ff, #2b52ff); box-shadow: 0 4px 15px rgba(79, 96, 254, 0.4); }
+        .btn-multi { background: linear-gradient(45deg, #ffb041, #ffae2b); box-shadow: 0 4px 15px rgba(254, 140, 79, 0.4); }
+        button:hover:not(:disabled) { transform: translateY(-3px) scale(1.05); filter: brightness(1.2); }
+        button:disabled { filter: grayscale(1); cursor: not-allowed; }
+
+        /* リザルトモーダル */
+        #result-modal {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9); z-index: 2000; padding-top: 50px;
+            backdrop-filter: blur(10px);
+        }
+        .result-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 15px; max-width: 700px; margin: 20px auto; justify-items: center; justify-content: center; }
+        .result-grid.single { grid-template-columns: 1fr; }
+        @media (max-width: 600px) { .result-grid { grid-template-columns: repeat(2, 1fr); } .result-grid.single { grid-template-columns: 1fr; } }
+
+        /* カード演出 */
+        .result-item { position: relative; transition: 0.3s; cursor: pointer; border-radius: 12px; overflow: hidden; }
+        .card-appear { animation: cardPop 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; opacity: 0; }
+        @keyframes cardPop { 0% { opacity: 0; transform: scale(0.5) rotate(-10deg); } 100% { opacity: 1; transform: scale(1) rotate(0deg); } }
+        .glow-SSR { box-shadow: 0 0 20px var(--ssr-color); border: 2px solid var(--ssr-color); }
+        .glow-SR  { box-shadow: 0 0 15px var(--sr-color); border: 2px solid var(--sr-color); }
+        
+        /* SSR演出用Canvas */
+        #particles { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2500; display: none; }
+
+        /* キャラ図鑑（正方形グリッド） */
+        .zukan-container { max-width: 600px; margin: 40px auto; padding: 25px; background: rgba(255,255,255,0.03); border-radius: 30px; border: 1px solid rgba(255,255,255,0.1); }
+        .zukan-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 12px; }
+        
+        .zukan-item { 
+            background: #000; border-radius: 12px; position: relative; overflow: hidden; 
+            aspect-ratio: 1 / 1; border: 1px solid rgba(255,255,255,0.1); transition: 0.4s;
+        }
+        .zukan-item img { width: 100%; height: 100%; object-fit: cover; filter: brightness(0); transition: 0.4s; }
+        .zukan-item.unlocked img { filter: brightness(1); }
+        .zukan-item.unlocked:hover { border-color: var(--ssr-color); transform: translateY(-5px); cursor: pointer; }
+
+        /* 所持数バッジ（画像に重ねる） */
+        .count-badge-wrapper {
+            position: absolute; bottom: 0; right: 0; background: rgba(0, 0, 0, 0.7);
+            color: #aaa; font-size: 10px; padding: 2px 6px; border-top-left-radius: 8px; pointer-events: none; z-index: 2;
+        }
+        .unlocked .count-badge-wrapper { color: var(--ssr-color); font-weight: bold; }
+
+        /* 詳細画面 */
+        .detail-content { background: #1a1a2e; color: white; padding: 30px; border-radius: 30px; width: 85%; max-width: 400px; border: 2px solid rgba(255,255,255,0.1); box-shadow: 0 20px 50px rgba(0,0,0,0.5); }
+        #detail-img { width: 100%; border-radius: 15px; margin-bottom: 15px; }
+        .detail-desc { font-size: 0.9em; color: #bdc3c7; line-height: 1.6; margin: 15px 0; font-style: italic; }
+
+        .SSR { background: var(--ssr-color) !important; color: black; font-weight: bold; }
+        .SR  { background: var(--sr-color) !important; color: white; font-weight: bold; }
+        .R   { background: var(--r-color) !important; color: white; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <canvas id="particles"></canvas>
+
+    <h1>✨ 萌えキャラ召喚 ✨</h1>
+
+    <div class="gacha-card">
+        <div id="char-display">
+            <div id="char-name"></div>
+        </div>
+        <div class="btn-group">
+            <button class="btn-single" id="s-btn" onclick="startDraw(1)">1回召喚</button>
+            <button class="btn-multi" id="m-btn" onclick="startDraw(10)">10回召喚</button>
+        </div>
+    </div>
+
+    <div class="zukan-container">
+        <h3>📖図鑑</h3>
+        <div style="display:flex; justify-content: space-around; margin-bottom:15px; background:rgba(0,0,0,0.2); padding:10px; border-radius:15px;">
+            <div>コンプ率 <span id="comp-text" style="color:var(--ssr-color); font-weight:bold;">0%</span></div>
+            <div>累計召喚 <span id="total-count" style="color:var(--ssr-color); font-weight:bold;">0</span></div>
+        </div>
+        <div id="zukan-list" class="zukan-grid"></div>
+    </div>
+
+    <div id="result-modal" onclick="skipResult()">
+        <h2 id="result-title" style="color:var(--ssr-color); text-shadow: 0 0 10px gold;"></h2>
+        <div id="result-items" class="result-grid"></div>
+        <button id="close-res-btn" onclick="closeResult(event)" style="display:none; background:white; color:black; margin-top:30px; padding: 10px 40px; border-radius:50px; font-weight:bold;">神殿に戻る</button>
+    </div>
+
+    <div id="detail-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.9); z-index:3000; justify-content:center; align-items:center;" onclick="this.style.display='none'">
+        <div class="detail-content" onclick="event.stopPropagation()">
+            <img id="detail-img" src="">
+            <h2 id="detail-name" style="margin:10px 0;"></h2>
+            <div id="detail-rarity" style="display:inline-block; padding:5px 15px; border-radius:5px;"></div>
+            <div class="detail-desc" id="detail-desc"></div>
+            <button onclick="document.getElementById('detail-modal').style.display='none'" style="background:#444; margin-top:10px; width:100%;">閉じる</button>
+        </div>
+    </div>
+
+<script>
+    const characterList = [
+        { id: 0, name: "月詠の猫神", rarity: "SSR", weight: 5, img: "1.jpg", detailImg: "1_big.jpg", desc: "千年の時を生きる神聖な猫。彼女が通る道には幸運が訪れるという。" },
+        { id: 1, name: "聖夜の贈り物", rarity: "SR", weight: 20, img: "2.jpg", detailImg: "2_big.jpg", desc: "一年に一度だけ現れる祝福の化身。その笑顔は凍てつく心も溶かす。" },
+        { id: 2, name: "夏祭りの思い出", rarity: "SR", weight: 20, img: "3.jpg", detailImg: "3_big.jpg", desc: "夜空に咲く花火を眺める少女。金魚すくいが驚くほど得意。" },
+        { id: 3, name: "始まりの石ころ", rarity: "R", weight: 55, img: "4.jpg", detailImg: "4_big.jpg", desc: "どこにでもある石。しかし、全ての伝説はこの一歩から始まる。" }
+    ];
+
+    let counts = { 0:0, 1:0, 2:0, 3:0 };
+    let totalSum = 0;
+    let isDrawing = false;
+    let gachaSkip = false;
+
+    // SSR演出パーティクル
+    const canvas = document.getElementById('particles');
+    const ctx = canvas.getContext('2d');
+    let particles = [];
+    function initParticles() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        particles = [];
+        for(let i=0; i<60; i++) {
+            particles.push({
+                x: Math.random() * canvas.width,
+                y: Math.random() * canvas.height,
+                size: Math.random() * 4 + 2,
+                speedY: Math.random() * 2 + 1,
+                color: `hsla(${Math.random()*50+40}, 100%, 60%, ${Math.random()})`
+            });
+        }
+    }
+    function animateParticles() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        particles.forEach(p => {
+            p.y -= p.speedY;
+            if(p.y < -10) p.y = canvas.height + 10;
+            ctx.fillStyle = p.color;
+            ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI*2); ctx.fill();
+        });
+        if(canvas.style.display === 'block') requestAnimationFrame(animateParticles);
+    }
+
+    // 抽選
+    function pick() {
+        const total = characterList.reduce((s, c) => s + c.weight, 0);
+        let r = Math.random() * total;
+        for (const c of characterList) { if (r < c.weight) return c; r -= c.weight; }
+        return characterList[0];
+    }
+
+    async function startDraw(count) {
+        if (isDrawing) return;
+        isDrawing = true;
+        gachaSkip = false;
+        document.getElementById("s-btn").disabled = true;
+        document.getElementById("m-btn").disabled = true;
+        document.getElementById("char-name").innerText = "召喚を開始します...";
+
+        const results = Array.from({length: count}, () => pick());
+        const hasSSR = results.some(c => c.rarity === "SSR");
+
+        if(hasSSR) {
+            canvas.style.display = 'block';
+            initParticles(); animateParticles();
+        }
+
+        setTimeout(() => showGachaResult(results, hasSSR), 800);
+    }
+
+    async function showGachaResult(results, hasSSR) {
+        const modal = document.getElementById("result-modal");
+        const grid = document.getElementById("result-items");
+        const closeBtn = document.getElementById("close-res-btn");
+        grid.innerHTML = "";
+        grid.className = results.length === 1 ? "result-grid single" : "result-grid";
+        modal.style.display = "block";
+
+        for(let i=0; i < results.length; i++) {
+            const char = results[i];
+            const item = document.createElement("div");
+            item.className = `result-item card-appear glow-${char.rarity}`;
+            item.style.width = results.length === 1 ? "150px" : "110px";
+            item.innerHTML = `
+                <img src="${char.img}" style="width:100%; display:block;">
+                <div class="${char.rarity}" style="font-size:11px; padding:3px;">${char.rarity}</div>
+            `;
+            item.onclick = (e) => { e.stopPropagation(); openDetail(char); };
+            grid.appendChild(item);
+            
+            updateCount(char);
+            if (!gachaSkip) await new Promise(r => setTimeout(r, 200));
+            else item.classList.remove("card-appear");
+        }
+        
+        document.getElementById("result-title").innerText = hasSSR ? "🌟 運命の出会い！ 🌟" : "召喚完了";
+        closeBtn.style.display = "inline-block";
+    }
+
+    function updateCount(char) {
+        counts[char.id]++;
+        totalSum++;
+        document.getElementById("total-count").innerText = totalSum;
+        const el = document.getElementById(`zukan-${char.id}`);
+        if(counts[char.id] === 1) {
+            el.classList.add("unlocked");
+            el.onclick = () => openDetail(char);
+        }
+        document.getElementById(`cnt-${char.id}`).innerText = counts[char.id];
+        updateCompRate();
+    }
+
+    function updateCompRate() {
+        const unlocked = Object.values(counts).filter(c => c > 0).length;
+        document.getElementById("comp-text").innerText = Math.floor((unlocked / characterList.length) * 100) + "%";
+    }
+
+    function openDetail(char) {
+        if (counts[char.id] === 0) return;
+        document.getElementById("detail-name").innerText = char.name;
+        document.getElementById("detail-img").src = char.detailImg || char.img;
+        document.getElementById("detail-desc").innerText = char.desc;
+        const r = document.getElementById("detail-rarity");
+        
+        // ★修正点：innerTextから数字を消してレアリティ名のみに
+        r.innerText = char.rarity; 
+        
+        r.className = char.rarity;
+        document.getElementById("detail-modal").style.display = "flex";
+    }
+
+    function closeResult(e) {
+        e.stopPropagation();
+        document.getElementById("result-modal").style.display = "none";
+        canvas.style.display = 'none';
+        isDrawing = false;
+        document.getElementById("s-btn").disabled = false;
+        document.getElementById("m-btn").disabled = false;
+        document.getElementById("char-name").innerText = "";
+    }
+
+    function skipResult() { if (isDrawing) gachaSkip = true; }
+
+    // 図鑑初期化
+    const list = document.getElementById("zukan-list");
+    characterList.forEach(char => {
+        const div = document.createElement("div");
+        div.id = `zukan-${char.id}`;
+        div.className = "zukan-item";
+        div.innerHTML = `
+            <img src="${char.img}">
+            <div class="count-badge-wrapper">x<span id="cnt-${char.id}">0</span></div>
+        `;
+        list.appendChild(div);
+    });
+</script>
+
+</body>
+</html>
